@@ -19,9 +19,9 @@
       "id": 101,
       "name": "Lemon",
       "emoji": "🍋",
-      "status": "coming-soon",
+      "status": "gone",
       "quantity": "Small Batch",
-      "stockQty": null,
+      "stockQty": 0,
       "description": "Bright, juicy lemons from a mature tree. Great for cooking, drinks, and everything in between.",
       "tip": "Pick when fully yellow for maximum juice.",
       "season": "Year-round"
@@ -99,12 +99,12 @@
       "id": 1,
       "name": "Basil",
       "emoji": "🌿",
-      "status": "limited",
+      "status": "coming-soon",
       "quantity": "",
-      "stockQty": 1,
+      "stockQty": 0,
       "description": "Large, fragrant leaves perfect for caprese, pesto, or tossing fresh into pasta. The Italian classic.",
       "tip": "Pick from the top to encourage bushy growth.",
-      "season": "In Season"
+      "season": "Still growing"
     },
     {
       "id": 2,
@@ -121,9 +121,9 @@
       "id": 4,
       "name": "Parsley",
       "emoji": "🌱",
-      "status": "limited",
+      "status": "gone",
       "quantity": "Last few bunches",
-      "stockQty": 3,
+      "stockQty": 0,
       "description": "Bright, grassy flavor — far better fresh than dried. Goes with almost everything savory.",
       "tip": "Cut outer stems at the base to keep it producing.",
       "season": "Wrapping up"
@@ -164,7 +164,7 @@
     {
       "name": "Rosemary Salt",
       "emoji": "🌿",
-      "status": "coming-soon",
+      "status": "gone",
       "quantity": "",
       "stockQty": 0,
       "description": "Handmade rosemary salt made with Malden Salt and a pinch of garlic powder & toasted, then ground peppercorns.",
@@ -173,44 +173,11 @@
       "id": 1775511174299
     },
     {
-      "name": "Lemongrass",
-      "emoji": "🌿",
-      "status": "gone",
-      "quantity": "",
-      "stockQty": 0,
-      "description": "Fresh lemongrass including leaves that you can steep in tea or use to make a yummy sugar syrup. ",
-      "tip": "",
-      "season": "",
-      "id": 1780703624031
-    },
-    {
-      "name": "Red Chillis",
-      "emoji": "🌶️ ",
-      "status": "limited",
-      "quantity": "",
-      "stockQty": 7,
-      "description": "Freshly harvested red chillis",
-      "tip": "",
-      "season": "",
-      "id": 1780703769069
-    },
-    {
-      "name": "Bok Choy",
-      "emoji": "🌿",
-      "status": "gone",
-      "quantity": "",
-      "stockQty": 0,
-      "description": "Beautiful fresh Bok Choy bunch, perfect for a stir fry",
-      "tip": "",
-      "season": "",
-      "id": 1780703832084
-    },
-    {
       "name": "Thyme",
       "emoji": "🌿",
-      "status": "gone",
+      "status": "limited",
       "quantity": "",
-      "stockQty": 0,
+      "stockQty": 2,
       "description": "A small bunch of freshly harvested Thyme ",
       "tip": "",
       "season": "",

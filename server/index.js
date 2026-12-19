@@ -2,7 +2,6 @@ import 'dotenv/config'
 import express from 'express'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
-import cors from 'cors'
 import nodemailer from 'nodemailer'
 import multer from 'multer'
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'fs'
@@ -16,7 +15,6 @@ mkdirSync(UPLOADS_DIR, { recursive: true })
 
 const app = express()
 app.use(express.json())
-app.use(cors({ origin: true, credentials: true }))
 app.use('/uploads', express.static(UPLOADS_DIR))
 
 const storage = multer.diskStorage({
@@ -26,11 +24,23 @@ const storage = multer.diskStorage({
     cb(null, `${Date.now()}.${ext}`)
   },
 })
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } })
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'])
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = file.originalname.split('.').pop().toLowerCase()
+    const ok = IMAGE_EXTS.has(ext)
+    cb(ok ? null : Object.assign(new Error('Photos must be JPG, PNG, WebP, GIF or AVIF'), { status: 400 }), ok)
+  },
+})
 
 // ── Config ────────────────────────────────────────────────────────────────────
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'blackpaw2024'
-const JWT_SECRET     = process.env.JWT_SECRET     || 'change-this-secret-before-deploying'
+const { ADMIN_PASSWORD, JWT_SECRET } = process.env
+if (!ADMIN_PASSWORD || !JWT_SECRET) {
+  console.error('ADMIN_PASSWORD and JWT_SECRET must be set')
+  process.exit(1)
+}
 
 // Load stored hash from data.json if present, otherwise hash the env password
 const _initialData = JSON.parse(readFileSync(DATA_FILE, 'utf8'))
@@ -46,6 +56,8 @@ const transporter = nodemailer.createTransport({
 })
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const oneLine = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ')
 const readData  = () => JSON.parse(readFileSync(DATA_FILE, 'utf8'))
 const writeData = (data) => writeFileSync(DATA_FILE, JSON.stringify(data, null, 2))
 
@@ -64,13 +76,14 @@ const authenticate = (req, res, next) => {
 
 // Get all site data
 app.get('/api/data', (req, res) => {
-  res.json(readData())
+  const { passwordHash, ...data } = readData()
+  res.json(data)
 })
 
 // Login
 app.post('/api/login', (req, res) => {
   const { password } = req.body
-  if (!password || !bcrypt.compareSync(password, currentPasswordHash)) {
+  if (typeof password !== 'string' || !bcrypt.compareSync(password, currentPasswordHash)) {
     return res.status(401).json({ error: 'Incorrect password' })
   }
   const token = jwt.sign({ admin: true }, JWT_SECRET, { expiresIn: '7d' })
@@ -88,15 +101,15 @@ app.post('/api/contact', async (req, res) => {
       to: 'tami.titheridge@gmail.com',
       cc: process.env.CONTACT_EMAIL || process.env.GMAIL_USER,
       replyTo: email,
-      subject: `🐾 Garden request from ${name}`,
+      subject: `🐾 Garden request from ${oneLine(name)}`,
       html: `
         <div style="font-family: Georgia, serif; max-width: 500px; color: #2a2018;">
           <h2 style="color: #3d5a36;">New garden request from your website</h2>
-          <p><strong>From:</strong> ${name}</p>
-          <p><strong>Email:</strong> <a href="mailto:${email}">${email}</a></p>
-          ${phone ? `<p><strong>Phone:</strong> ${phone}</p>` : ''}
+          <p><strong>From:</strong> ${esc(name)}</p>
+          <p><strong>Email:</strong> <a href="mailto:${esc(email)}">${esc(email)}</a></p>
+          ${phone ? `<p><strong>Phone:</strong> ${esc(phone)}</p>` : ''}
           <hr style="border: none; border-top: 1px solid #e0d8c8; margin: 1rem 0;" />
-          <p style="line-height: 1.7;">${message.replace(/\n/g, '<br>')}</p>
+          <p style="line-height: 1.7;">${esc(message).replace(/\n/g, '<br>')}</p>
           <hr style="border: none; border-top: 1px solid #e0d8c8; margin: 1rem 0;" />
           <p style="font-size: 0.85rem; color: #a89880;">Sent from blackpawcottage.com</p>
         </div>
@@ -105,7 +118,7 @@ app.post('/api/contact', async (req, res) => {
     res.json({ ok: true })
   } catch (err) {
     console.error('Email error:', err)
-    res.status(500).json({ error: 'Failed to send email. Please check your Gmail app password.' })
+    res.status(500).json({ error: 'Sorry, your message could not be sent. Please try again later.' })
   }
 })
 
@@ -128,25 +141,30 @@ app.post('/api/order', async (req, res) => {
   if (!name || !email || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Name, email and at least one item are required' })
   }
+  if (items.length > 100 || items.some(i => !i || !Number.isInteger(i.qty) || i.qty < 1 || i.qty > 1000)) {
+    return res.status(400).json({ error: 'Item quantities must be whole numbers' })
+  }
 
-  const data = readData()
-
-  for (const item of items) {
-    for (const collection of ['herbs', 'orchard', 'pantry']) {
-      const entry = data[collection]?.find(h => h.id === item.id)
-      if (!entry || entry.stockQty === null || entry.stockQty === undefined) continue
-      entry.stockQty = Math.max(0, entry.stockQty - item.qty)
-      if (entry.stockQty === 0) {
-        entry.status = 'gone'
-      } else if (entry.stockQty <= 3 && entry.status === 'available') {
-        entry.status = 'limited'
+  // Stock only goes down once the order email has been sent
+  const takeFromStock = () => {
+    const data = readData()
+    for (const item of items) {
+      for (const collection of ['herbs', 'orchard', 'pantry']) {
+        const entry = data[collection]?.find(h => h.id === item.id)
+        if (!entry || entry.stockQty === null || entry.stockQty === undefined) continue
+        entry.stockQty = Math.max(0, entry.stockQty - item.qty)
+        if (entry.stockQty === 0) {
+          entry.status = 'gone'
+        } else if (entry.stockQty <= 3 && entry.status === 'available') {
+          entry.status = 'limited'
+        }
       }
     }
+    writeData(data)
   }
-  writeData(data)
 
   const itemRows = items
-    .map(i => `<tr><td style="padding:4px 16px 4px 0">${i.emoji} ${i.name}</td><td style="padding:4px 0">× ${i.qty}</td></tr>`)
+    .map(i => `<tr><td style="padding:4px 16px 4px 0">${esc(i.emoji)} ${esc(i.name)}</td><td style="padding:4px 0">× ${i.qty}</td></tr>`)
     .join('')
 
   try {
@@ -155,14 +173,14 @@ app.post('/api/order', async (req, res) => {
       to: 'tami.titheridge@gmail.com',
       cc: process.env.CONTACT_EMAIL || process.env.GMAIL_USER,
       replyTo: email,
-      subject: `🌿 New order from ${name}`,
+      subject: `🌿 New order from ${oneLine(name)}`,
       html: `
         <div style="font-family:Georgia,serif;max-width:520px;color:#2a2018">
           <h2 style="color:#3d5a36">New order from your website</h2>
           <table style="border-collapse:collapse;margin-bottom:1rem">
-            <tr><td style="padding:4px 16px 4px 0"><strong>Name</strong></td><td>${name}</td></tr>
-            <tr><td style="padding:4px 16px 4px 0"><strong>Phone</strong></td><td>${phone}</td></tr>
-            <tr><td style="padding:4px 16px 4px 0"><strong>Email</strong></td><td><a href="mailto:${email}">${email}</a></td></tr>
+            <tr><td style="padding:4px 16px 4px 0"><strong>Name</strong></td><td>${esc(name)}</td></tr>
+            <tr><td style="padding:4px 16px 4px 0"><strong>Phone</strong></td><td>${esc(phone)}</td></tr>
+            <tr><td style="padding:4px 16px 4px 0"><strong>Email</strong></td><td><a href="mailto:${esc(email)}">${esc(email)}</a></td></tr>
           </table>
           <hr style="border:none;border-top:1px solid #e0d8c8;margin:1rem 0"/>
           <h3 style="color:#3d5a36;margin-bottom:0.5rem">Items requested</h3>
@@ -172,10 +190,11 @@ app.post('/api/order', async (req, res) => {
         </div>
       `,
     })
+    takeFromStock()
     res.json({ ok: true })
   } catch (err) {
     console.error('Email error:', err)
-    res.status(500).json({ error: 'Failed to send email.' })
+    res.status(500).json({ error: 'Sorry, your order could not be sent. Please try again later.' })
   }
 })
 
@@ -426,6 +445,13 @@ app.delete('/api/pantry/:id/photo', authenticate, (req, res) => {
 })
 
 // ── Start ─────────────────────────────────────────────────────────────────────
-app.listen(3001, () => {
-  console.log('API server running on http://localhost:3001')
+app.use((err, req, res, next) => {
+  const status = err.status || (err.code?.startsWith('LIMIT_') ? 400 : 500)
+  if (status >= 500) console.error(err)
+  res.status(status).json({ error: status < 500 ? err.message : 'Something went wrong' })
+})
+
+const PORT = process.env.PORT || 3001
+app.listen(PORT, '127.0.0.1', () => {
+  console.log(`API server running on http://localhost:${PORT}`)
 })
